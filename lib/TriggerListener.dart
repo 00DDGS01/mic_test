@@ -55,7 +55,7 @@ class TriggerListener {
     _startListening(context);
   }
 
-  Future<void> _startListening(BuildContext context) async{
+  Future<void> _startListening(BuildContext context) async {
     if (_speech.isListening || _isShutDown) return;
 
     _speech.listen(
@@ -67,11 +67,16 @@ class TriggerListener {
           log("🚨 트리거 단어 감지됨!");
           stop();
 
-          // 🔴 녹음 시작 로깅
+          // 녹음 시작 로깅
           log("🎙️ 녹음 시작 (trigger hit)");
 
           final audioSerivce = AudioCaptureService.instance;
           await audioSerivce.stopCapture();
+
+          // 버퍼 저장
+          final filePath = await audioSerivce.saveBufferAsWav(
+              filename: "triggered_recording");
+          log("📁 저장된 WAV 파일 경로: $filePath");
           await audioSerivce.playCaptured();
         }
       },

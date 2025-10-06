@@ -96,4 +96,35 @@ class AudioCaptureService {
     await _audioCapture.stop();
     await _player.closePlayer();
   }
+
+  // STT 트리거 직전까지 오디오 버퍼 저장
+  Future<String> saveBufferAsWav({String? filename}) async {
+    // 현재 슬라이딩 버퍼 복사
+    // _buffer -> 최신 5초
+    final copiedBuffer = List<Float64List>.from(_buffer);
+
+    // 버퍼 병합
+    final combined = copiedBuffer.expand((chunck) => chunck).toList();
+    final Int16List intData =
+        Int16List.fromList(combined.map((e) => (e * 32767).toInt()).toList());
+
+    final filePath =
+        '${(await getTemporaryDirectory()).path}/${filename ?? "captured"}.wav';
+
+    // WAV 헤더 생성 (총 데이터 바이트 수, 샘플레이트, 채널 수, 비트 깊이)
+    final wavHeader =
+        WavUtil.generateWavHeader(intData.length * 2, sampleRate, 1, 16);
+
+    // WAV 파일 데이터 조립
+    final fileData = BytesBuilder()
+      ..add(wavHeader)
+      ..add(Uint8List.view(intData.buffer));
+
+    // 실제 파일로 저장
+    final file = File(filePath);
+    await file.writeAsBytes(fileData.toBytes(), flush: true);
+    debugPrint("✅ 버퍼 저장 완료: $filePath");
+
+    return filePath;
+  }
 }
