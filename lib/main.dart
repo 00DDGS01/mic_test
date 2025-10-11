@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mic_buffer_new/audio_capture_service.dart';
 import 'package:mic_buffer_new/permission_service.dart';
+import 'package:mic_buffer_new/trigger_listener.dart';
 import 'package:mic_buffer_new/wav_util.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
@@ -31,15 +32,10 @@ class _AudioBufferExampleState extends State<AudioBufferExample> {
   @override
   void initState() {
     super.initState();
-    debugPrint("🛠️ initState 시작");
-
-    _audioService.initPlayer().then((_) {
-      debugPrint("✅ Player 초기화 완료");
-    }).catchError((e) {
-      debugPrint("❌ Player 초기화 실패: $e");
-    });
-
+    _audioService.initPlayer();
     PermissionService.requestMicAndStorage(context);
+
+    TriggerListener().init(context);
   }
 
   @override

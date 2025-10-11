@@ -6,7 +6,6 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 class TriggerListener {
   static final TriggerListener _instance = TriggerListener._internal();
-
   factory TriggerListener() => _instance;
 
   TriggerListener._internal();
@@ -14,11 +13,9 @@ class TriggerListener {
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _isListening = false;
   bool _isShutDown = false;
-  final String trigger = "잠깐만";
+  final String trigger = "잠시만";
 
   Future<void> init(BuildContext context) async {
-    await Permission.microphone.request();
-
     // 오디오 캡처 서비스 준비
     await AudioCaptureService.instance.initPlayer();
     await AudioCaptureService.instance.startCapture((error) {
@@ -59,31 +56,31 @@ class TriggerListener {
     if (_speech.isListening || _isShutDown) return;
 
     _speech.listen(
-      onResult: (result) async {
-        final transcript = result.recognizedWords.trim();
-        log("🗣️ 인식된 문장: $transcript");
+        onResult: (result) async {
+          final transcript = result.recognizedWords.trim();
+          log("🗣️ 인식된 문장: $transcript");
 
-        if (transcript.contains(trigger)) {
-          log("🚨 트리거 단어 감지됨!");
-          stop();
+          if (transcript.contains(trigger)) {
+            log("🚨 트리거 단어 감지됨!");
+            stop();
 
-          // 녹음 시작 로깅
-          log("🎙️ 녹음 시작 (trigger hit)");
+            // 녹음 시작 로깅
+            log("🎙️ 녹음 시작 (trigger hit)");
 
-          final audioSerivce = AudioCaptureService.instance;
-          await audioSerivce.stopCapture();
+            final audioService = AudioCaptureService.instance;
+            await audioService.stopCapture();
 
-          // 버퍼 저장
-          final filePath = await audioSerivce.saveBufferAsWav(
-              filename: "triggered_recording");
-          log("📁 저장된 WAV 파일 경로: $filePath");
-          await audioSerivce.playCaptured();
-        }
-      },
-      listenFor: const Duration(minutes: 10),
-      pauseFor: const Duration(seconds: 600),
-      localeId: 'ko_KR',
-    );
+            // 버퍼 저장
+            final filePath = await audioService.saveBufferAsWav(
+                filename: "triggered_recording");
+            log("📁 저장된 WAV 파일 경로: $filePath");
+            await audioService.playCaptured();
+          }
+        },
+        listenFor: const Duration(minutes: 10),
+        pauseFor: const Duration(seconds: 10),
+        localeId: 'ko_KR',
+        listenOptions: stt.SpeechListenOptions(partialResults: true));
 
     _isListening = true;
   }
