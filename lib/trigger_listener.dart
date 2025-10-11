@@ -1,99 +1,76 @@
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:mic_buffer_new/audio_capture_service.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 class TriggerListener {
   static final TriggerListener _instance = TriggerListener._internal();
   factory TriggerListener() => _instance;
 
+  WebSocketChannel? _channel;
+  bool _connected = false;
+
   TriggerListener._internal();
 
-  final stt.SpeechToText _speech = stt.SpeechToText();
-  bool _isListening = false;
-  bool _isShutDown = false;
-  final String trigger = "잠시만";
+  /// 서버 연결
+  Future<void> connectToServer(BuildContext context, String wsUrl) async {
+    if (_connected) return;
 
-  Future<void> init(BuildContext context) async {
-    // 오디오 캡처 서비스 준비
-    await AudioCaptureService.instance.initPlayer();
-    await AudioCaptureService.instance.startCapture((error) {
-      log("🎧 AudioCapture 오류: $error");
-    });
+    try {
+      _channel = WebSocketChannel.connect(Uri.parse(wsUrl));
+      log("🌐 서버 연결 성공: $wsUrl");
+      _connected = true;
 
-    // STT 초기화
-    bool available = await _speech.initialize(
-      onStatus: (status) {
-        log("📡 STT 상태: $status");
+      _channel!.stream.listen((message) async {
+        log("📩 서버 메시지: $message");
 
-        if (!_isShutDown &&
-            (status == 'done' || status == 'notListening') &&
-            _isListening) {
-          Future.delayed(const Duration(milliseconds: 500),
-              () => _startListening(context));
-        }
-      },
-      onError: (error) {
-        log("❌ STT 오류: ${error.errorMsg}");
-        if (!_isShutDown && _isListening) {
-          Future.delayed(
-              const Duration(seconds: 1), () => _startListening(context));
-        }
-      },
-    );
+        if (message == "TRIGGER_DETECTED") {
+          log("🚨 트리거 감지됨 (서버 Whisper)");
 
-    if (!available) {
-      log("❌ STT 초기화 실패");
-      return;
-    }
+          // 🔹 Flutter에서 버퍼 저장
+          final audioService = AudioCaptureService.instance;
+          final filePath = await audioService.saveBufferAsWav(
+              filename: "triggered_recording_from_server");
+          log("💾 버퍼 저장 완료: $filePath");
 
-    log("✅ STT 초기화 완료");
-    _startListening(context);
-  }
+          // 🔹 (선택) 녹음 재생
+          await audioService.playCaptured();
 
-  Future<void> _startListening(BuildContext context) async {
-    if (_speech.isListening || _isShutDown) return;
-
-    _speech.listen(
-        onResult: (result) async {
-          final transcript = result.recognizedWords.trim();
-          log("🗣️ 인식된 문장: $transcript");
-
-          if (transcript.contains(trigger)) {
-            log("🚨 트리거 단어 감지됨!");
-            stop();
-
-            // 녹음 시작 로깅
-            log("🎙️ 녹음 시작 (trigger hit)");
-
-            final audioService = AudioCaptureService.instance;
-            await audioService.stopCapture();
-
-            // 버퍼 저장
-            final filePath = await audioService.saveBufferAsWav(
-                filename: "triggered_recording");
-            log("📁 저장된 WAV 파일 경로: $filePath");
-            await audioService.playCaptured();
+          // 🔹 (선택) 알림창 표시
+          if (context.mounted) {
+            showDialog(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text("🚨 트리거 감지"),
+                content: Text("FastAPI 서버에서 트리거 감지!\n\n저장된 파일: $filePath"),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("확인"),
+                  ),
+                ],
+              ),
+            );
           }
-        },
-        listenFor: const Duration(minutes: 10),
-        pauseFor: const Duration(seconds: 10),
-        localeId: 'ko_KR',
-        listenOptions: stt.SpeechListenOptions(partialResults: true));
-
-    _isListening = true;
+        }
+      }, onError: (e) {
+        log("⚠️ WebSocket 오류: $e");
+      }, onDone: () {
+        log("🔌 서버 연결 종료됨");
+        _connected = false;
+      });
+    } catch (e) {
+      log("❌ 서버 연결 실패: $e");
+    }
   }
 
-  void stop() {
-    _speech.stop();
-    _isListening = false;
-    log("🛑 STT 중단됨");
-  }
-
-  void shutdown() {
-    _isShutDown = true;
-    stop();
-    log("🔒 STT 완전 종료됨");
+  Future<void> disconnect() async {
+    try {
+      await _channel?.sink.close();
+      _connected = false;
+      log("🔌 서버 연결 수동 종료됨");
+    } catch (e) {
+      log("⚠️ 종료 중 오류: $e");
+    }
   }
 }
